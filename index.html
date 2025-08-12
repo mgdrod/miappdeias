@@ -1,0 +1,156 @@
+
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Silenciando las oficinas · ¿Me va a sustituir la IA?</title>
+  <meta name="description" content="Herramienta educativa para explorar el riesgo de automatización de profesiones y cómo prepararse para el futuro del trabajo.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Silenciando las oficinas</h1>
+      <p class="subtitle">¿Me va a sustituir la IA? · Prototipo para el TR</p>
+      <p class="intro">
+        Escribe tu profesión o elige una de la lista. Verás un <strong>porcentaje de riesgo</strong>, 
+        las <strong>tareas susceptibles de automatización</strong> y las <strong>habilidades</strong> con las que puedes prepararte.
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="search">
+      <input id="search" type="text" placeholder="Ej. Médico/a, Camarero/a, Profesor/a…" aria-label="Buscar profesión">
+      <select id="select"></select>
+      <button id="btn">Analizar</button>
+    </section>
+
+    <section id="result" class="card hidden" aria-live="polite">
+      <div class="head">
+        <h2 id="profesion" class="prof">Profesión</h2>
+        <span id="badge" class="badge">Riesgo</span>
+      </div>
+
+      <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="bar" class="bar"><span id="percent">0%</span></div>
+      </div>
+      <p class="legend"><span class="low">Bajo</span><span class="mid">Medio</span><span class="high">Alto</span></p>
+
+      <div class="grid">
+        <div>
+          <h3>Tareas susceptibles</h3>
+          <ul id="tareas"></ul>
+        </div>
+        <div>
+          <h3>Habilidades para el futuro</h3>
+          <ul id="skills"></ul>
+        </div>
+      </div>
+
+      <div class="cta">
+        <a id="prepLink" class="button" href="#" target="_blank" rel="noopener">¿Cómo me preparo?</a>
+      </div>
+    </section>
+
+    <section class="about card">
+      <h3>Metodología y fuentes</h3>
+      <p>
+        Estimaciones educativas inspiradas en informes de Oxford, McKinsey y WEF. El porcentaje es orientativo por ocupación y puede variar por país, sector y calidad de datos.
+      </p>
+      <p>
+        Este prototipo forma parte del TR <em>“Silenciando las oficinas, el ascenso de la inteligencia artificial y la desaparición del trabajo humano como lo conocemos”</em>.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Proyecto educativo – TR Bachillerato · Autor: Guillermo Rodrigo</p>
+    </div>
+  </footer>
+
+  <script>
+    let data = [];
+    async function load() {
+      const res = await fetch('data.json');
+      data = await res.json();
+      const sel = document.getElementById('select');
+      sel.innerHTML = '<option value="">Elige una profesión…</option>' + data.map(d=>`<option>${d["Profesión"]}</option>`).join('');
+    }
+
+    function toList(text) {
+      return text.split(',').map(t => t.trim()).filter(Boolean);
+    }
+
+    function levelLabel(pct) {
+      if (pct < 35) return 'Bajo';
+      if (pct < 70) return 'Medio';
+      return 'Alto';
+    }
+
+    function prepLinkFor(profName) {
+      // Enlace educativo genérico a Google con la profesión + "habilidades futuro"
+      const q = encodeURIComponent(profName + ' habilidades futuro cursos');
+      return 'https://www.google.com/search?q=' + q;
+    }
+
+    function show(item) {
+      if(!item) return;
+      const pct = +item["Riesgo_Automatizacion_%"];
+      document.getElementById('result').classList.remove('hidden');
+      document.getElementById('profesion').textContent = item["Profesión"];
+      document.getElementById('badge').textContent = 'Riesgo: ' + levelLabel(pct);
+
+      const bar = document.getElementById('bar');
+      const percent = document.getElementById('percent');
+      const meter = document.querySelector('.meter');
+      bar.style.width = Math.min(100, Math.max(0, pct)) + '%';
+      percent.textContent = pct + '%';
+      meter.setAttribute('aria-valuenow', pct);
+      bar.dataset.level = pct < 35 ? 'low' : (pct < 70 ? 'mid' : 'high');
+
+      const tareas = document.getElementById('tareas');
+      tareas.innerHTML = toList(item["Tareas_Susceptibles"]).map(t=>`<li>${t}</li>`).join('');
+      const skills = document.getElementById('skills');
+      skills.innerHTML = toList(item["Habilidades_Futuras"]).map(s=>`<li>${s}</li>`).join('');
+
+      const prep = document.getElementById('prepLink');
+      prep.href = prepLinkFor(item["Profesión"]);
+    }
+
+    function findMatch(query) {
+      query = query.toLowerCase().trim();
+      if(!query) return null;
+      // exact match first
+      let exact = data.find(d => d["Profesión"].toLowerCase() === query);
+      if (exact) return exact;
+      // contains
+      let contains = data.find(d => d["Profesión"].toLowerCase().includes(query));
+      if (contains) return contains;
+      // simple similarity via word overlap
+      let best = null, score = 0;
+      for (const d of data) {
+        const wordsQ = new Set(query.split(/\s+/));
+        const wordsP = new Set(d["Profesión"].toLowerCase().split(/\s+/));
+        const inter = [...wordsQ].filter(w => wordsP.has(w)).length;
+        if (inter > score) { score = inter; best = d; }
+      }
+      return best;
+    }
+
+    window.addEventListener('DOMContentLoaded', load);
+    document.getElementById('btn').addEventListener('click', ()=>{
+      const q = document.getElementById('search').value;
+      const sel = document.getElementById('select').value;
+      const item = sel ? data.find(d => d["Profesión"] === sel) : findMatch(q);
+      show(item);
+    });
+    document.getElementById('select').addEventListener('change', (e)=>{
+      const item = data.find(d => d["Profesión"] === e.target.value);
+      show(item);
+    });
+  </script>
+</body>
+</html>
